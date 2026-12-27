@@ -8,7 +8,7 @@
  * still armed.  Survival (loader still running + "T# PASS" on the wire)
  * is the pass condition.  The tests escalate: harmless self-signal
  * first, then kernel read, then kernel write+revert, then cross-process
- * work against SceShellCore which is what phase 27 trips.
+ * work against SceShellCore which is what the cross-process DMAP write pattern trips.
  *
  * Every test is prefaced by a sleep so klog ordering stays legible and
  * a slow-to-fire watchdog has a chance to land its kill BEFORE the
@@ -210,7 +210,7 @@ static int test_cross_proc_read(void)
 /* -------------------------------------------------------------------
  * T5: cross-process DMAP write + read-back on a ShellCore page
  *
- * This is the direct phase 27 reproducer, minus the GOT redirect and
+ * This is the direct cross-process DMAP write reproducer, minus the GOT redirect and
  * mprotect.  If patch #4 (proc_rwmem_validator) and #6 (mDBG signal)
  * are correctly neutralised, we should get to "T5 PASS" without the
  * loader being killed.
@@ -220,7 +220,7 @@ static int test_cross_proc_read(void)
  * one bit via DMAP in a locally-allocated scratch buffer, and only
  * verify kernel_copyin/kernel_copyout behaviour for cross-proc kernel
  * memory.  We do NOT actually touch any ShellCore VM page here (phase
- * 27 proper will do that under HyperStuff).
+ * 27 proper will do that elsewhere).
  * ------------------------------------------------------------------- */
 static int test_cross_proc_write(void)
 {
@@ -273,18 +273,18 @@ static int test_cross_proc_write(void)
 /* -------------------------------------------------------------------
  * T6: DMAP write to a real SceShellCore user VA
  *
- * Phase 27 proper: we proc_phys_copyin a wrapper blob into a freshly
+ * The full cross-process DMAP install: we proc_phys_copyin a wrapper blob into a freshly
  * mmap'd user page in SceShellCore.  That path is what tripped the
  * watchdog.  To reproduce it without the mmap setup, we scan a short
  * list of candidate user-space VAs for SceShellCore, pick the first
  * one whose page walk resolves, read a single byte via DMAP, then
  * write the SAME byte back via DMAP.  Semantics unchanged; code path
- * is the exact same page-walk-plus-kwrite-to-dmap that phase 27 fired.
+ * is the exact same page-walk-plus-kwrite-to-dmap that the known kill scenario fired.
  *
  * Survival + byte round-trip = T6 PASS.
  * ------------------------------------------------------------------- */
 static const uint64_t T6_VA_CANDIDATES[] = {
-    0x7BE3C000ULL,  /* observed SceShellCore base in phase 27 test */
+    0x7BE3C000ULL,  /* observed SceShellCore base in a prior deploy */
     0x80000000ULL,
     0x100000000ULL,
     0x200000000ULL,
@@ -297,7 +297,7 @@ static const uint64_t T6_VA_CANDIDATES[] = {
 
 static int test_dmap_shellcore_write(void)
 {
-    HDR("T6: DMAP write to SceShellCore user VA (phase 27 reproducer)");
+    HDR("T6: DMAP write to SceShellCore user VA (cross-process DMAP write reproducer)");
 
     pid_t sc_pid = find_shellcore_pid();
     if (sc_pid <= 0) {

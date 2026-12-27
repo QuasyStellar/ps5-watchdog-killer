@@ -32,7 +32,7 @@ void khexdump(const char *label, uint64_t kaddr, size_t len);
 
 /*
  * Elevate privileges: authid, root vnode, uid=0, caps.
- * Copied minimally from HyperStuff's util.c.  Returns 0 on success.
+ * Copied minimally from a known kernel RW helper.  Returns 0 on success.
  */
 int wk_elevate_privileges(void);
 
@@ -42,7 +42,7 @@ int wk_elevate_privileges(void);
  */
 int wk_pin_to_core0(void);
 
-/* --- Cross-process DMAP primitives (minimal port from HyperStuff) --- */
+/* --- Cross-process DMAP primitives (minimal port) --- */
 
 /* Resolve a target process' CR3 and the kernel's DMAP base so callers
  * can walk its page tables and reach its user VM via DMAP writes.
@@ -53,7 +53,7 @@ uint64_t wk_proc_cr3_and_dmap(int pid, uint64_t *dmap_out);
 uint64_t wk_proc_virt2phys(uint64_t vaddr, uint64_t dmap, uint64_t cr3);
 
 /* DMAP read/write to a target process' VM.  Chunks by page boundary,
- * same pattern as HyperStuff's proc_phys_copyin / proc_phys_copyout. */
+ * same page-walk-plus-DMAP pattern. */
 int wk_proc_phys_copyin(uint64_t vaddr, const void *src, size_t sz,
                         uint64_t dmap, uint64_t cr3);
 int wk_proc_phys_copyout(uint64_t vaddr, void *dst, size_t sz,

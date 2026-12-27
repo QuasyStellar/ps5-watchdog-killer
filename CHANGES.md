@@ -75,9 +75,9 @@
 ## v0.3
 
 * Added defeat test T6 (DMAP write to a real SceShellCore user VA).
-  This is the exact phase 27 trigger from the HyperStuff project: a
+  This is the exact cross-proc DMAP write that was previously observed to kill a loader process: a
   page-walk followed by `proc_phys_copyin`. T6 passing is what
-  confirms the phase 27 loader-kill is no longer reproducible.
+  confirms the the prior loader-kill scenario is no longer reproducible.
 * Added cross-process DMAP primitives to `kutil` (`wk_proc_cr3_and_dmap`,
   `wk_proc_virt2phys`, `wk_proc_phys_copyin`, `wk_proc_phys_copyout`).
 

@@ -27,10 +27,10 @@
 
 /* Patch classification */
 enum wk_class {
-    WK_MUST,            /* required for phase 27 defeat */
+    WK_MUST,            /* required for defeating the sub-kernel kill path */
     WK_NICE,            /* complements must-haves      */
     WK_LOW,             /* speculative / future-proof  */
-    WK_VERIFY_ONLY      /* already patched by HyperStuff: only read-back */
+    WK_VERIFY_ONLY      /* already hooked by another live payload: only read-back */
 };
 
 /* How to apply a patch */
@@ -73,7 +73,7 @@ static const uint8_t WK_BYTES_XOR_RAX_RET[3] = { 0x31, 0xC0, 0xC3 };
 static const uint8_t WK_BYTES_MOV_EAX1_RET[6] = { 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3 };
 
 /*
- * The 14-candidate table.  Offsets DONE in HyperStuff are read-back only
+ * The 14-candidate table.  Offsets already covered externally are read-back only
  * so we can corroborate that those already-live patches look correct
  * before we touch anything else.
  */
@@ -165,7 +165,7 @@ static const struct wk_patch WK_PATCHES[WK_PATCH_COUNT] = {
         .offset   = 0x826E40,
         .bytes    = WK_BYTES_XOR_RAX_RET,
         .size     = 3,
-        .rationale= "Prime suspect for phase 27 loader kill: mDBG debug-signal delivery",
+        .rationale= "Prime suspect for a prior loader kill pattern: mDBG debug-signal delivery",
     },
     /* #7  vm_map_protect.  Kept as verify-only (we call it from kekcall) */
     {
@@ -178,7 +178,7 @@ static const struct wk_patch WK_PATCHES[WK_PATCH_COUNT] = {
         .size     = 16,
         .rationale= "VM map protect helper; read-back only to prove we have the right base",
     },
-    /* #8  mprotect_check  (already patched by HyperStuff; readback-only) */
+    /* #8  mprotect_check  (already hooked by another live payload; readback-only) */
     {
         .name     = "mprotect_check (already patched, verify-only)",
         .category = "C",
@@ -187,7 +187,7 @@ static const struct wk_patch WK_PATCHES[WK_PATCH_COUNT] = {
         .offset   = 0x3741BD,
         .bytes    = NULL,
         .size     = 16,
-        .rationale= "HyperStuff mprotect RWX fix; expected to be live",
+        .rationale= "Known mprotect RWX fix; expected to be live",
     },
     /* #9  SceGcWatchdog init caller.  NOP the call so watchdog never arms. */
     {
@@ -222,7 +222,7 @@ static const struct wk_patch WK_PATCHES[WK_PATCH_COUNT] = {
         .offset   = 0x3DD9A0,
         .bytes    = NULL,
         .size     = 16,
-        .rationale= "HyperStuff FSELF authorizer hook, should match JMP rel32 pattern",
+        .rationale= "Known FSELF authorizer hook, should match JMP rel32 pattern",
     },
     /* #12 sceSblServiceMailbox (already hooked) */
     {
@@ -233,7 +233,7 @@ static const struct wk_patch WK_PATCHES[WK_PATCH_COUNT] = {
         .offset   = 0x6290C0,
         .bytes    = NULL,
         .size     = 16,
-        .rationale= "HyperStuff mailbox hook, should match JMP rel32 pattern",
+        .rationale= "Known mailbox hook, should match JMP rel32 pattern",
     },
     /* #13 panic() INSECURE callsites - resolved 2026-12-27 round-2.
      * Single "INSECURE" format string has one LEA xref: inside the

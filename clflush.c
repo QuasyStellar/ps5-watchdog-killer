@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * CLFLUSH stub rider.  See clflush.h for the mechanism.  Everything
- * here is a minimal port of the HyperStuff kmod_loader step-7 vehicle.
+ * here is a minimal port of the existing kernel-patch cache coherency pattern.
  */
 #include <stdio.h>
 #include <string.h>
@@ -16,7 +16,7 @@
 #include "include/clflush.h"
 #include "include/wk_log.h"
 
-/* --------- 11.40 sysent/ppid offsets (same as HyperStuff 11_40.h) --- */
+/* --------- 11.40 sysent/ppid offsets (same as the 11.40 symbol tables) --- */
 #define WK_OFF_SYSENT       0xEE0B20
 #define WK_SYSENT_SIZE      0x30
 #define WK_SYSENT_SY_CALL   0x08

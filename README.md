@@ -49,9 +49,10 @@ Patch categories currently covered:
 | H        | SceCpumodeWatchDog                           | Return early, no CALL + UD2 panic chain             |
 | H        | cpumode_check_invariants                     | Return "ok", kill downstream UD2 sites              |
 
-Verify only entries cover the HyperStuff hooked sites
-(`sceSblAuthMgrSmIsLoadable2`, `sceSblServiceMailbox`), the HyperStuff
-mprotect RWX fix, `vm_map_protect`, the CFI config DWORD at
+Verify only entries cover sites that may already be hooked by an
+independent payload loaded before this one
+(`sceSblAuthMgrSmIsLoadable2`, `sceSblServiceMailbox`, the mprotect
+RWX fix, `vm_map_protect`), the CFI config DWORD at
 `ktext+0x193E15C` (writable only through the still open CR0.WP flip
 path, which crashes the console under the Sony sub kernel watchdog),
 and a few informational offsets that the round two research pass
@@ -66,7 +67,7 @@ resolved as non existent.
 | 3 | Kernel text write and revert      | ktext is writable in ring 0, no CFI software panic         |
 | 4 | SceShellCore proc read            | Cross process `kernel_get_proc` works                      |
 | 5 | SceShellCore proc scratch write   | Cross process `kernel_copyin` to another proc's struct     |
-| 6 | DMAP write to SceShellCore user VA| Exact phase 27 trigger: page walk + proc_phys_copyin       |
+| 6 | DMAP write to SceShellCore user VA| Exact the cross-process DMAP trigger: page walk + proc_phys_copyin       |
 | 7 | WBINVD direct execution           | TIER 1 WBINVD intercept off actually works in the guest    |
 
 A clean run prints:
@@ -136,10 +137,9 @@ with per test banners.
   (`cfi_config_dword` at `ktext+0x193E15C`) is downgraded to read
   back; patch #1 (`handle_cfi_check_fail` ret early) covers the same
   CFI defeat through the software path.
-* No HyperStuff integration. The patches here live in a self
-  contained loader so they can be validated independently. Porting
-  the production set into HyperStuff's kmod_loader is planned once
-  the fPKG path on top of them is proven.
+* No persistence. A cold boot returns the kernel to its shipped
+  state and both the extended HV and this payload must be deployed
+  again.
 
 ## Repository layout
 

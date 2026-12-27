@@ -8,7 +8,7 @@
  * research, then run a defeat test suite proving the loader can
  * freely read/write kernel memory and reach cross-process writes
  * without being SIGKILL'd.  Once validated here, the patch set lands
- * in HyperStuff proper.
+ * in a future rewrite.
  *
  * Flow:
  *   1.  Sandbox escape (authid + rootvnode + uid=0 + caps)

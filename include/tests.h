@@ -23,7 +23,7 @@ struct wk_test_result {
  *   T3  kernel text write+revert - flip a byte in a safe nop region, revert
  *   T4  cross-process mem read   - kernel_copyout from SceShellCore pages
  *   T5  cross-process mem write  - kernel_copyin to SceShellCore proc struct
- *   T6  DMAP write to ShellCore  - exact phase 27 trigger: page-walk +
+ *   T6  DMAP write to ShellCore  - the exact cross-process DMAP trigger: page-walk +
  *                                  proc_phys_copyin on a real user VA
  *   T7  WBINVD direct execution  - installs a wbinvd stub in
  *                                  sys_getppid and invokes it once;

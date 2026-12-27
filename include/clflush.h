@@ -10,7 +10,7 @@
  * a kwrite is invisible to execution until the dirty L1D line is
  * written back to DRAM.
  *
- * Pattern (copied minimally from HyperStuff/kmod_loader.c step 7):
+ * Pattern (copied minimally from an existing sys_getppid stub rider pattern):
  *   1. Warm sys_getppid via getppid() so its prolog is HOT in L1I.
  *   2. Save that prolog.
  *   3. For every cache line we need flushed:

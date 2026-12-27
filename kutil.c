@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Minimal kernel RW + privilege escalation for watchdog-killer.
- * Minimally cribbed from HyperStuff/util.c and HyperStuff/main.c.
+ * Minimally cribbed from a known kernel RW + privilege escalation pattern.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,7 +116,7 @@ int wk_elevate_privileges(void)
 }
 
 /* -------------- Cross-process DMAP primitives --------------
- * Minimally cribbed from HyperStuff/util.c.  Offsets for 11.40:
+ * Minimally cribbed from the same pattern.  Offsets for 11.40:
  *   OFF_PROC_P_VMSPACE = 0x200
  *   pmap.pm_pml4 at vmspace + 0x2E8 + 0x20
  *   pmap.pm_cr3  at vmspace + 0x2E8 + 0x28
