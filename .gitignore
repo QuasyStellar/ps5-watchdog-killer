@@ -1,0 +1,3 @@
+*.o
+*.elf
+watchdog-killer.elf
