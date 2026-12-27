@@ -12,7 +12,7 @@ suite that proves the defeat worked.
 * **PlayStation 5 firmware 11.40 only.** The symbol tables, offsets
   and strike bitmasks in this build were derived from a single
   firmware. The loader refuses to start on any other version.
-* **[byepervisor-reborn-extended-1140](https://github.com/tidewell/byepervisor-reborn-extended-1140)
+* **[byepervisor-reborn-extended](https://github.com/tidewell/byepervisor-reborn-extended)
   tier 1 or higher must be deployed first.** The extended
   hypervisor strike clears the WBINVD and cross control register
   intercepts that this payload's cache coherency path relies on.
@@ -119,7 +119,7 @@ with per test banners.
 
 ## Dependencies
 
-* [byepervisor-reborn-extended](https://github.com/tidewell/byepervisor-reborn-extended-1140)
+* [byepervisor-reborn-extended](https://github.com/tidewell/byepervisor-reborn-extended)
   at tier 1 or higher. The WBINVD rider in watchdog-killer assumes
   the WBINVD intercept is cleared in all 16 VMCBs. A vanilla Reborn
   payload will VMEXIT on wbinvd and may deadlock.
