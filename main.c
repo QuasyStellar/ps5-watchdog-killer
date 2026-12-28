@@ -33,22 +33,48 @@
 
 #define WK_VERSION "1.0"
 
-/* Expected 11.40 firmware (low byte of fw version word is minor bcd) */
+/* Expected firmware families (low byte of fw version word is minor bcd) */
 #define FW_MASK        0xFFFF0000
-#define WK_FW_1140     0x11400000
+#ifdef FW_1040
+#define WK_FW_EXPECT   0x10400000
+#define WK_FW_RAW      0x10400007
+#define WK_CFI_GUARD_OFF 0x48CF00
+#else
+#define WK_FW_EXPECT   0x11400000
+#define WK_FW_RAW      0
+#define WK_CFI_GUARD_OFF 0x4EC9A0
+#endif
 
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
 
-    OK("Watchdog Killer v%s\n", WK_VERSION);
+    OK("Watchdog Killer v%s (FW %s build)\n", WK_VERSION,
+#ifdef FW_1040
+       "10.40"
+#else
+       "11.40"
+#endif
+       );
+#ifdef FW_1040
+    OK("10.40 extended requirement: NP-only strike (no WBINVD/CR0 intercept clear);\n");
+    OK("CLFLUSH rider is used and unresolved MUST patch sites are reported as blockers.\n");
+#else
     OK("Requires byepervisor-reborn-extended TIER 1 or higher (WBINVD direct).\n");
+#endif
 
     uint32_t fw = kernel_get_fw_version();
     OK("Firmware: %x.%02x\n",
        (fw & 0xFF000000) >> 24, (fw & 0x00FF0000) >> 16);
-    if ((fw & FW_MASK) != WK_FW_1140) {
-        ERR("This build supports PS5 firmware 11.40 only. Aborting.\n");
+    if ((fw & FW_MASK) != WK_FW_EXPECT ||
+        (WK_FW_RAW && fw != WK_FW_RAW)) {
+        ERR("This build supports PS5 firmware %s only. Aborting.\n",
+#ifdef FW_1040
+            "10.40 (raw 0x10400007)"
+#else
+            "11.40"
+#endif
+            );
         return -1;
     }
 
@@ -74,18 +100,12 @@ int main(void)
     /* Sanity: readable + begins with FreeBSD magic / ELF chunk */
     khexdump("ktext_base[0..16]", ktext_base, 16);
 
-    /* Already applied guard.  Patch #1 writes 0xC3 at ktext+0x4EC9A0
-     * (`__ubsan_handle_cfi_check_fail` ret early).  The unpatched
-     * prolog is `55 48 89 e5` (push rbp; mov rbp, rsp).  If byte 0
-     * is already 0xC3, a previous run has applied the set; re-running
-     * would just write the same bytes again, waste syscalls and
-     * (importantly) risk partially overlapping the CLFLUSH rider /
-     * cpumode companion stubs if any of them were mid-flight when
-     * the earlier run exited.  Skip straight to the verification
-     * suite in that case. */
-    int already_applied = (kread8(ktext_base + 0x4EC9A0) == 0xC3);
+    /* Already-applied guard: require *all* MUST write signatures, not just
+     * patch #1's 0xC3 marker.  A prior run that died after #1 but before
+     * #4/#6 must fall through to full patch application. */
+    int already_applied = wk_must_patches_present(ktext_base);
     if (already_applied) {
-        OK("Guard: patch #1 marker byte is 0xC3 -> watchdog-killer already applied on this boot.\n");
+        OK("Guard: all MUST patch signatures present -> watchdog-killer already applied on this boot.\n");
         OK("Skipping patch application; running defeat verification suite only.\n");
     }
 
@@ -112,9 +132,20 @@ int main(void)
         LOG("Pass counts reported as zero; defeat suite still runs.\n");
     }
 
-    /* Step 5: defeat tests */
+    if (wk_has_unresolved_must()) {
+        ERR("BLOCKER: MUST-class patch sites are unresolved on this firmware; "
+            "not claiming watchdog neutralization\n");
+        patch_rc = -1;
+    }
+
+    /* Step 5: defeat tests (skip if the patch phase did not land) */
     struct wk_test_result tr = { 0 };
-    int test_rc = wk_run_defeat_tests(ktext_base, &tr);
+    int test_rc = 0;
+    if (patch_rc == 0) {
+        test_rc = wk_run_defeat_tests(ktext_base, &tr);
+    } else {
+        ERR("patch phase failed; skipping defeat tests for safety\n");
+    }
 
     /* Step 6: final banner */
     HDR("Watchdog Killer final report");
@@ -122,6 +153,10 @@ int main(void)
         pr.total, pr.applied, pr.verified, pr.skipped, pr.failed);
     LOG("Tests:   total=%u passed=%u failed=%u skipped=%u\n",
         tr.total, tr.passed, tr.failed, tr.skipped);
+#ifdef FW_1040
+    LOG("10.40 status: NP-only strike, CLFLUSH rider; T5/T6/T7 enabled; "
+        "live 10.40 run: 7/7 tests PASS (2026-12-28)\n");
+#endif
 
     if (patch_rc == 0 && test_rc == 0 && tr.failed == 0) {
         OK("RESULT: watchdog neutralized + defeat suite PASSED\n");

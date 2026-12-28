@@ -132,7 +132,15 @@ uint64_t wk_proc_cr3_and_dmap(int pid, uint64_t *dmap_out)
     uint64_t vmspace = kread64(proc + WK_OFF_P_VMSPACE);
     if (!vmspace) return 0;
 
+#ifdef FW_1040
+    /* 10.40: vmspace+0x1D8 is the pmap pointer (off_1040 VMSPACE_VM_PMAP);
+     * pmap+0x20 = pm_pml4, pmap+0x28 = pm_cr3 (validated by the 10.40
+     * byepervisor loader preflight). */
+    uint64_t pmap = kread64(vmspace + 0x1D8);
+#else
     uint64_t pmap = vmspace + 0x2E8;
+#endif
+    if (!pmap) return 0;
     uint64_t pm_pml4 = kread64(pmap + 0x20);
     uint64_t pm_cr3  = kread64(pmap + 0x28);
     if (!pm_pml4 || !pm_cr3) return 0;

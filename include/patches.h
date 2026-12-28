@@ -23,4 +23,13 @@ struct wk_patch_result {
 int wk_apply_all_patches(uint64_t ktext_base,
                          struct wk_patch_result *out);
 
+/* Non-zero if the current firmware table has a MUST-class patch with no
+ * verified offset (explicit blocker, never claimed neutralized). */
+int wk_has_unresolved_must(void);
+
+/* Non-zero only if every MUST-class non-readback entry in the table has its
+ * expected bytes already present at ktext_base.  Used by the re-run guard:
+ * a partial prior run must not skip remaining MUST patches. */
+int wk_must_patches_present(uint64_t ktext_base);
+
 #endif

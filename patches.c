@@ -18,7 +18,11 @@
 
 #include "include/kutil.h"
 #include "include/patches.h"
+#ifdef FW_1040
+#include "include/offsets_1040.h"
+#else
 #include "include/offsets_1140.h"
+#endif
 #include "include/clflush.h"
 #include "include/wk_log.h"
 
@@ -111,6 +115,15 @@ static int apply_one(uint64_t ktext_base,
     int via_iommu = kind_is_iommu(p->kind);
     int via_cr0wp = kind_is_cr0wp(p->kind);
 
+#ifdef FW_1040
+    if (via_iommu || via_cr0wp) {
+        ERR("     patch #%02d: CR0WP/IOMMU write not available on 10.40 "
+            "(NP-only strike keeps CR0/IOIO intercepts)\n", idx);
+        r->failed++;
+        return -1;
+    }
+#endif
+
     if (via_cr0wp) {
         LOG("     writing %u bytes via CR0.WP flip (atomic stub, needs extended HV)...\n", len);
         if (p->kind == WK_WRITE_DWORD_CR0WP && len == 4) {
@@ -137,6 +150,13 @@ static int apply_one(uint64_t ktext_base,
     } else {
         LOG("     writing %u bytes via kernel_copyin...\n", len);
         kwrite(kaddr, src, len);
+#ifdef FW_1040
+        /* 10.40 extended strike is NP-only: WBINVD/CR0 intercepts stay
+         * armed, so use the per-line CLFLUSH rider (getpid syscall 20). */
+        LOG("     clflush %u bytes via sys_getpid rider (10.40, no WBINVD intercept clear)\n",
+            len);
+        wk_clflush_region(kaddr, len);
+#else
         /* Global cache + I-cache invalidate via a single wbinvd.
          * byepervisor-reborn-extended TIER 1 has cleared the WBINVD
          * intercept (VMCB VEC4 bit 9) so this executes directly in
@@ -146,6 +166,7 @@ static int apply_one(uint64_t ktext_base,
          * CLFLUSH loop it replaces. */
         LOG("     wbinvd global (one instruction, all cache levels)\n");
         wk_wbinvd_global();
+#endif
     }
 
     /* 3. Verify */
@@ -165,16 +186,51 @@ static int apply_one(uint64_t ktext_base,
     return 0;
 }
 
+int wk_has_unresolved_must(void)
+{
+    for (int i = 0; i < WK_PATCH_COUNT; i++) {
+        const struct wk_patch *p = &WK_PATCHES[i];
+        if (p->cls == WK_MUST && (p->offset == 0 || p->size == 0))
+            return 1;
+    }
+    return 0;
+}
+
+int wk_must_patches_present(uint64_t ktext_base)
+{
+    for (int i = 0; i < WK_PATCH_COUNT; i++) {
+        const struct wk_patch *p = &WK_PATCHES[i];
+        if (p->cls != WK_MUST)
+            continue;
+        /* Only byte-string MUST patches are verifiable by signature.  Any
+         * other MUST kind forces a full apply path (safe). */
+        if (p->kind != WK_WRITE_BYTES || p->offset == 0 || p->size == 0 ||
+            p->bytes == NULL || p->size > 16)
+            return 0;
+        uint8_t cur[16];
+        kread(ktext_base + p->offset, cur, p->size);
+        if (memcmp(cur, p->bytes, p->size) != 0)
+            return 0;
+    }
+    return 1;
+}
+
 int wk_apply_all_patches(uint64_t ktext_base, struct wk_patch_result *out)
 {
     struct wk_patch_result r = { 0 };
     int must_failed = 0;
+    int must_blocked = 0;
 
     HDR("Applying watchdog neutralizer (%d candidates)", WK_PATCH_COUNT);
     LOG("ktext_base = 0x%lx\n", (unsigned long)ktext_base);
 
     for (int i = 0; i < WK_PATCH_COUNT; i++) {
         const struct wk_patch *p = &WK_PATCHES[i];
+        if (p->cls == WK_MUST && (p->offset == 0 || p->size == 0)) {
+            LOG("BLOCKER: MUST patch #%02d '%s' has no verified offset "
+                "(not claimed neutralized)\n", i + 1, p->name);
+            must_blocked++;
+        }
         int rc = apply_one(ktext_base, i + 1, p, &r);
         if (rc != 0 && p->cls == WK_MUST)
             must_failed++;
@@ -187,7 +243,9 @@ int wk_apply_all_patches(uint64_t ktext_base, struct wk_patch_result *out)
     LOG("  skipped  = %u (unresolved TBDs)\n", r.skipped);
     LOG("  failed   = %u\n", r.failed);
     LOG("  must-failed = %d (0 means all MUST-HAVEs landed)\n", must_failed);
+    LOG("  must-blocked = %d (unresolved MUST sites; build not ready)\n",
+        must_blocked);
 
     if (out) *out = r;
-    return must_failed ? -1 : 0;
+    return (must_failed || must_blocked) ? -1 : 0;
 }

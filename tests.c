@@ -93,12 +93,17 @@ static int test_kernel_read(uint64_t ktext_base)
 /* -------------------------------------------------------------------
  * T3: kernel text write+revert in a sparse-safe region
  *
- * We write to the first byte of KERNEL_INSECURE logger @ 0x5BE550 if the
- * neutralizer already set it to 31 C0 C3.  We overwrite with a different
- * nop (0x90), read back, confirm change, then restore 0x31.  Any kernel
+ * We write to the first byte of the firmware-specific KERNEL_INSECURE
+ * logger (0x5BE550 on 11.40, 0x55D1D0 on 10.40) after the neutralizer
+ * already set it to 31 C0 C3, read back, then restore 0x31.  Any kernel
  * code-integrity watchdog that checksums ktext should bite here.
  * ------------------------------------------------------------------- */
+#ifdef FW_1040
+/* Firmware-specific insecure logger target (patched by #5); safe byte to flip+restore. */
+#define T3_OFFSET 0x55D1D0
+#else
 #define T3_OFFSET 0x5BE550
+#endif
 static int test_ktext_write_revert(uint64_t ktext_base)
 {
     HDR("T3: kernel text write+revert");
@@ -196,12 +201,18 @@ static int test_cross_proc_read(void)
         return -1;
     }
 
+#ifdef FW_1040
+    uint64_t pid_field = kread64(sc_proc + 0xBC);  /* p_pid on 10.40 */
+#else
     uint64_t pid_field = kread64(sc_proc + 0xB0);  /* p_pid */
+#endif
     DBG("T4: proc->p_pid field = 0x%lx\n", (unsigned long)pid_field);
 
-    /* Loose sanity: field should at least contain our target pid in low 32 */
-    if ((uint32_t)pid_field != (uint32_t)sc_pid)
-        DBG("T4: NOTE p_pid field doesn't match (layout drift?)\n");
+    if ((uint32_t)pid_field != (uint32_t)sc_pid) {
+        ERR("T4 FAIL: p_pid field mismatch (expect 0x%x got 0x%x)\n",
+            (uint32_t)sc_pid, (uint32_t)pid_field);
+        return -1;
+    }
 
     OK("T4 PASS (cross-proc read done, loader alive)\n");
     return 0;
@@ -237,10 +248,10 @@ static int test_cross_proc_write(void)
         return -1;
     }
 
-    /* Write / restore a kernel scratch u32: proc + 0x3F8 is td pointer,
-     * safer: we target proc + 0x400 which per layout surveys is spare
-     * padding on 11.40.  If this flip panics, the watchdog category C
-     * is still armed. */
+    /* Write / restore a kernel scratch u32: proc + 0x400.  11.40 survey
+     * marks it spare padding; 10.40 live dump (2026-12-28) shows the
+     * +0x3F0..+0x45F window all zero and the live T5 round-trip proves
+     * it writeable/restorable without disturbing SceShellCore. */
     uint64_t probe_addr = sc_proc + 0x400;
     uint32_t orig = kread32(probe_addr);
     DBG("T5: orig @ proc+0x400 = 0x%08x\n", orig);
@@ -373,12 +384,11 @@ static int test_dmap_shellcore_write(void)
 /* -------------------------------------------------------------------
  * T7: WBINVD direct execution
  *
- * Requires byepervisor-1140-extended TIER 1 to have cleared the
- * WBINVD intercept (VMCB VEC4 bit 9).  The intercept bit alone has
- * been verified (verify_tier shows ALL OK), but the instruction
- * itself has never been issued on hardware.  This test installs a
- * one-shot "wbinvd; xor eax,eax; ret" stub inside sys_getppid via
- * the CLFLUSH rider and invokes it once through a getppid() call.
+ * 11.40 requires byepervisor-1140-extended TIER 1 to clear VMCB VEC4
+ * bit 9; 10.40 VMCB dump already has V4=0x417f (bit9 clear) with
+ * NP-only.  The test installs a one-shot "wbinvd; xor eax,eax; ret"
+ * stub through the firmware rider syscall (getppid on 11.40, getpid on
+ * 10.40) and invokes it once.
  *
  * Survival is the pass condition: the stub runs in ring 0 kernel
  * context, so if a sub-kernel watchdog (SMM / PSP) panics on
@@ -389,12 +399,16 @@ static int test_wbinvd_direct(uint64_t ktext_base)
 {
     HDR("T7: WBINVD direct execution (needs extended HV)");
 
+    /* 10.40: dump/hv1040.bin VMCB bank (PA 0x62a57000, 16x0x2000) has
+     * VMCB_INTERCEPT_V4 (0x10) = 0x0000417f on every core, so WBINVD bit 9
+     * is already clear; T7 is therefore safe to attempt under NP-only.
+     * (11.40 baseline sets bit 9 and needs TIER 1 to clear it.) */
     if (wk_clflush_init(ktext_base) != 0) {
         ERR("T7 FAIL: rider init failed\n");
         return -1;
     }
 
-    LOG("T7: invoking wk_wbinvd_global() - one wbinvd via sys_getppid stub\n");
+    LOG("T7: invoking wk_wbinvd_global() - one wbinvd via rider stub\n");
     wk_wbinvd_global();
 
     /* Give the stub a tick to settle; if a sub-kernel watchdog is
